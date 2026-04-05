@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SENTINEL</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@700&display=swap');
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background:#080c10;
+    color:#00e5ff;
+    font-family:'Share Tech Mono', monospace;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    overflow-x: hidden;
+  }
+
+  header {
+    padding:10px 16px;
+    border-bottom:1px solid rgba(0,229,255,0.15);
+    background:#0d1117;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+
+  .logo {
+    font-family:'Rajdhani',sans-serif;
+    font-weight:700;
+    font-size:1.1rem;
+    letter-spacing:4px;
+    text-shadow:0 0 12px #00e5ff;
+  }
+  .logo span { color:#ff2020; }
+
+  #statusText { font-size:0.65rem; letter-spacing:2px; color:#445; }
+
+  .cam-area {
+    position:relative;
+    width:100%;
+    background:#000;
+    flex:1;
+    min-height:300px;
+    overflow:hidden;
+  }
+
+  video { display:none; }
+
+  #display {
+    position:absolute;
+    top:0; left:0;
+    width:100%;
+    height:100%;
+    object-fit:cover;
+    display:block;
+  }
+
+  #overlay {
+    position:absolute;
+    top:0; left:0;
+    width:100%;
+    height:100%;
+  }
+
+  #display.nightvision {
+    filter: brightness(1.4) contrast(1.3) saturate(0) hue-rotate(90deg) sepia(0.5) brightness(1.1);
+  }
+
+  #nvOverlay {
+    position:absolute;
+    inset:0;
+    background:repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 3px,
+      rgba(0,255,80,0.03) 3px,
+      rgba(0,255,80,0.03) 4px
+    );
+    pointer-events:none;
+    z-index:4;
+    display:none;
+  }
+
+  #nvOverlay.on { display:block; }
+
+  .corner { position:absolute; width:20px; height:20px; border-color:#00e5ff; border-style:solid; opacity:0.5; z-index:5; }
+  .corner.tl { top:8px; left:8px; border-width:2px 0 0 2px; }
+  .corner.tr { top:8px; right:8px; border-width:2px 2px 0 0; }
+  .corner.bl { bottom:8px; left:8px; border-width:0 0 2px 2px; }
+  .corner.br { bottom:8px; right:8px; border-width:0 2px 2px 0; }
+
+  #threatBanner {
+    position:absolute;
+    top:10px; left:50%;
+    transform:translateX(-50%);
+    font-family:'Rajdhani',sans-serif;
+    font-weight:700;
+    font-size:0.75rem;
+    letter-spacing:3px;
+    padding:3px 12px;
+    border:1px solid;
+    z-index:10;
+    display:none;
+    white-space:nowrap;
+  }
+  .clear  { color:#00ff88; border-color:#00ff88 !important; background:rgba(0,255,136,0.08); }
+  .threat { color:#ff8c00; border-color:#ff8c00 !important; background:rgba(255,140,0,0.08); }
+  .danger { color:#ff2020; border-color:#ff2020 !important; background:rgba(255,32,32,0.12); animation:flash 0.5s infinite; }
+  @keyframes flash { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  #scanLine {
+    position:absolute; left:0; right:0; height:2px;
+    background:linear-gradient(90deg,transparent,#00e5ff,transparent);
+    opacity:0.35;
+    animation:scan 3s linear infinite;
+    z-index:6; pointer-events:none; display:none;
+  }
+  #scanLine.nv { background:linear-gradient(90deg,transparent,#00ff50,transparent); }
+  @keyframes scan { 0%{top:0%} 100%{top:100%} }
+
+  #voiceIndicator {
+    position:absolute;
+    bottom:10px; left:50%;
+    transform:translateX(-50%);
+    font-family:'Rajdhani',sans-serif;
+    font-weight:700;
+    font-size:0.65rem;
+    letter-spacing:2px;
+    padding:2px 10px;
+    border:1px solid #ff8c00;
+    color:#ff8c00;
+    background:rgba(255,140,0,0.1);
+    z-index:10;
+    display:none;
+  }
+
+  #nvBadge {
+    position:absolute;
+    top:10px; right:10px;
+    font-family:'Rajdhani',sans-serif;
+    font-weight:700;
+    font-size:0.6rem;
+    letter-spacing:2px;
+    padding:2px 8px;
+    border:1px solid #00ff50;
+    color:#00ff50;
+    background:rgba(0,255,80,0.08);
+    z-index:10;
+    display:none;
+    text-shadow:0 0 6px #00ff50;
+  }
+
+  .panel {
+    background:#0d1117;
+    border-top:1px solid rgba(0,229,255,0.15);
+    padding:12px 16px;
+  }
+
+  .stats {
+    display:grid;
+    grid-template-columns:1fr 1fr 1fr;
+    gap:8px;
+    margin-bottom:10px;
+  }
+
+  .stat {
+    border:1px solid rgba(0,229,255,0.12);
+    background:rgba(0,229,255,0.03);
+    padding:8px;
+    text-align:center;
+  }
+
+  .stat-val {
+    font-family:'Rajdhani',sans-serif;
+    font-weight:700;
+    font-size:1.4rem;
+    display:block;
+  }
+
+  .stat-lbl { font-size:0.5rem; letter-spacing:2px; color:#445; }
+
+  #mainBtn {
+    width:100%;
+    padding:13px;
+    background:transparent;
+    border:1px solid #00e5ff;
+    color:#00e5ff;
+    font-family:'Rajdhani',sans-serif;
+    font-weight:700;
+    font-size:1rem;
+    letter-spacing:4px;
+    cursor:pointer;
+    margin-bottom:8px;
+  }
+  #mainBtn:active { background:rgba(0,229,255,0.1); }
+  #mainBtn:disabled { opacity:0.4; cursor:not-allowed; }
+
+  .btn-row {
+    display:grid;
+    grid-template-columns:1fr 1fr 1fr;
+    gap:8px;
+    margin-bottom:10px;
+  }
+
+  .tog-btn {
+    padding:8px;
+    background:transparent;
+    border:1px solid rgba(0,229,255,0.25);
+    color:rgba(0,229,255,0.45);
+    font-family:'Rajdhani',sans-serif;
+    font-weight:700;
+    font-size:0.65rem;
+    letter-spacing:1px;
+    cursor:pointer;
+    transition:all 0.2s;
+  }
+  .tog-btn.on {
+    border-color:#00ff88;
+    color:#00ff88;
+    background:rgba(0,255,136,0.05);
+  }
+  .tog-btn.nv-on {
+    border-color:#00ff50;
+    color:#00ff50;
+    background:rgba(0,255,80,0.07);
+    text-shadow:0 0 6px #00ff50;
+  }
+
+  .sliders-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+    margin-bottom: 10px;
+  }
+  .slider-col {
+    display:flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-col span {
+    font-size:0.55rem;
+    letter-spacing:2px;
+    color:#445;
+  }
+  .slider-row {
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .slider-row input[type=range] {
+    flex:1;
+    accent-color:#00e5ff;
+    height:3px;
+    width: 100%;
+  }
+  .slider-row input[type=range]:disabled {
+    opacity: 0.3;
+  }
+  .s-val { color:#00e5ff; font-size: 0.65rem; min-width:24px; text-align:right; }
+
+  .log-title {
+    font-size:0.6rem;
+    letter-spacing:3px;
+    color:#334;
+    margin-bottom:6px;
+    border-bottom:1px solid rgba(0,229,255,0.08);
+    padding-bottom:4px;
+  }
+
+  #logList {
+    list-style:none;
+    max-height:80px;
+    overflow-y:auto;
+    font-size:0.68rem;
+    margin-bottom: 10px;
+  }
+
+  .log-item {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding:4px 0;
+    border-bottom:1px solid rgba(255,255,255,0.03);
+    animation:fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from{opacity:0;transform:translateX(-4px)} to{opacity:1;transform:none} }
+
+  .badge {
+    font-family:'Rajdhani',sans-serif;
+    font-weight:700;
+    font-size:0.58rem;
+    padding:1px 5px;
+    letter-spacing:1px;
+  }
+  .b-high { color:#ff2020; border:1px solid #ff2020; }
+  .b-low  { color:#ff8c00; border:1px solid #ff8c00; }
+
+  #debugMsg {
+    font-size:0.6rem;
+    color:#556;
+    text-align:center;
+    padding:3px;
+    letter-spacing:1px;
+    margin-bottom:8px;
+  }
+
+  /* Image Gallery Styles */
+  #galleryArea {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+  }
+  .captured-img {
+    height: 60px;
+    border: 1px solid rgba(0,229,255,0.4);
+    border-radius: 4px;
+    animation: fadeIn 0.3s ease;
+    cursor: pointer;
+  }
+  .captured-img:active { border-color: #00e5ff; }
+
+  /* Full Screen Image Modal Styles */
+  #photoModal {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.95);
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  #photoModal.active {
+    opacity: 1;
+    pointer-events: all;
+  }
+  #modalImg {
+    max-width: 95%;
+    max-height: 70%;
+    border: 1px solid #00e5ff;
+    border-radius: 4px;
+    box-shadow: 0 0 20px rgba(0,229,255,0.2);
+  }
+  #modalInfo {
+    margin-top: 15px;
+    text-align: center;
+    font-family: 'Rajdhani', sans-serif;
+  }
+  #modalTitle {
+    color: #ff2020;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+  }
+  #modalTime {
+    color: #00e5ff;
+    font-size: 0.8rem;
+    letter-spacing: 1px;
+    margin-top: 5px;
+  }
+  .modal-btn-row {
+    display: flex;
+    gap: 15px;
+    margin-top: 25px;
+  }
+  .modal-btn {
+    padding: 10px 20px;
+    background: transparent;
+    border: 1px solid;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 0.9rem;
+    letter-spacing: 2px;
+    cursor: pointer;
+  }
+  #mdlDownload { color: #00ff88; border-color: #00ff88; background: rgba(0,255,136,0.1); }
+  #mdlDownload:active { background: rgba(0,255,136,0.3); }
+  #mdlClose { color: #ff8c00; border-color: #ff8c00; background: rgba(255,140,0,0.1); }
+  #mdlClose:active { background: rgba(255,140,0,0.3); }
+
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SENTI<span>NEL</span></div>
+  <div id="statusText">OFFLINE</div>
+</header>
+
+<div class="cam-area" id="camArea">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="display"></canvas>
+  <canvas id="overlay"></canvas>
+  <div id="nvOverlay"></div>
+  <div class="corner tl"></div><div class="corner tr"></div>
+  <div class="corner bl"></div><div class="corner br"></div>
+  <div id="scanLine"></div>
+  <div id="threatBanner" class="clear">AREA CLEAR</div>
+  <div id="nvBadge">◉ NV MODE</div>
+  <div id="voiceIndicator">🔊 SPEAKING</div>
+</div>
+
+<div class="panel">
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-val" id="sPeople">0</span>
+      <div class="stat-lbl">PEOPLE</div>
+    </div>
+    <div class="stat">
+      <span class="stat-val" id="sWeapons" style="color:#ff2020">0</span>
+      <div class="stat-lbl">WEAPONS</div>
+    </div>
+    <div class="stat">
+      <span class="stat-val" id="sFps">0</span>
+      <div class="stat-lbl">AI FPS</div>
+    </div>
+  </div>
+
+  <button id="mainBtn" disabled>LOADING…</button>
+
+  <div class="btn-row">
+    <button class="tog-btn on" id="voiceBtn">🔊 VOICE ON</button>
+    <button class="tog-btn" id="nvBtn">🌙 NIGHT VIS</button>
+    <button class="tog-btn" id="captureBtn">📸 CAPTURE OFF</button>
+  </div>
+
+  <div class="sliders-container">
+    <div class="slider-col">
+      <span>SENSITIVITY</span>
+      <div class="slider-row">
+        <input type="range" id="sensSlider" min="10" max="70" value="25">
+        <span class="s-val" id="sensVal">25</span>
+      </div>
+    </div>
+    <div class="slider-col">
+      <span>HARDWARE ZOOM</span>
+      <div class="slider-row">
+        <input type="range" id="zoomSlider" min="1" max="5" step="0.1" value="1" disabled>
+        <span class="s-val" id="zoomVal">1.0x</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="debugMsg">INITIALISING...</div>
+
+  <div class="log-title">// DETECTION LOG</div>
+  <ul id="logList"></ul>
+
+  <div class="log-title" style="margin-top:5px;">// CAPTURED THREATS (TAP TO VIEW)</div>
+  <div id="galleryArea"></div>
+</div>
+
+<div id="photoModal">
+  <img id="modalImg" src="">
+  <div id="modalInfo">
+    <div id="modalTitle">THREAT DETECTED</div>
+    <div id="modalTime">DATE TIME</div>
+  </div>
+  <div class="modal-btn-row">
+    <button class="modal-btn" id="mdlDownload">↓ DOWNLOAD</button>
+    <button class="modal-btn" id="mdlClose">✕ CLOSE</button>
+  </div>
+</div>
+
+<script>
+// ── Targets ───────────────────────────────────────────────
+const TARGETS = {
+  person:       { level:'low',  tag:'PERSON',   voice:'Person detected'          },
+  knife:        { level:'high', tag:'⚠ KNIFE',  voice:'Warning. Knife detected'  },
+  scissors:     { level:'low',  tag:'SCISSORS', voice:'Sharp object detected'    },
+  baseball_bat: { level:'high', tag:'⚠ WEAPON', voice:'Warning. Weapon detected' },
+};
+
+const COLORS   = { high:'#ff2020', low:'#ff8c00' };
+const COOLDOWN = { person:8000, knife:4000, scissors:6000, baseball_bat:4000, person_multi:10000 };
+
+// ── State ─────────────────────────────────────────────────
+let model = null, stream = null, running = false;
+let nightVision = false, voiceEnabled = true, autoCapture = false;
+let sensitivity = 0.25; 
+let frameCount = 0, lastFpsTime = Date.now();
+let lastSpoken = {};
+let voiceTimer = null;
+let renderAnimFrame = null;
+let lastCaptureTime = 0;
+let latestPreds = []; 
+let videoTrack = null; // Stored to control Hardware Zoom
+
+const CAPTURE_COOLDOWN_MS = 8000; 
+
+const offscreen    = document.createElement('canvas');
+const offCtx       = offscreen.getContext('2d');
+
+const video        = document.getElementById('video');
+const displayCanvas= document.getElementById('display');
+const dCtx         = displayCanvas.getContext('2d');
+const overlayCanvas= document.getElementById('overlay');
+const oCtx         = overlayCanvas.getContext('2d');
+
+const mainBtn      = document.getElementById('mainBtn');
+const voiceBtn     = document.getElementById('voiceBtn');
+const nvBtn        = document.getElementById('nvBtn');
+const captureBtn   = document.getElementById('captureBtn');
+const sensSlider   = document.getElementById('sensSlider');
+const sensVal      = document.getElementById('sensVal');
+const zoomSlider   = document.getElementById('zoomSlider');
+const zoomVal      = document.getElementById('zoomVal');
+const statusEl     = document.getElementById('statusText');
+const banner       = document.getElementById('threatBanner');
+const scanLine     = document.getElementById('scanLine');
+const debugMsg     = document.getElementById('debugMsg');
+const logList      = document.getElementById('logList');
+const voiceInd     = document.getElementById('voiceIndicator');
+const nvOverlay    = document.getElementById('nvOverlay');
+const nvBadge      = document.getElementById('nvBadge');
+const galleryArea  = document.getElementById('galleryArea');
+
+// Modal Elements
+const photoModal   = document.getElementById('photoModal');
+const modalImg     = document.getElementById('modalImg');
+const modalTitle   = document.getElementById('modalTitle');
+const modalTime    = document.getElementById('modalTime');
+const mdlDownload  = document.getElementById('mdlDownload');
+const mdlClose     = document.getElementById('mdlClose');
+
+let currentViewDataUrl = '';
+let currentViewFilename = '';
+
+function setDebug(m) { debugMsg.textContent = m; }
+function setStatus(m) { statusEl.textContent = m; }
+
+// ── Speech ────────────────────────────────────────────────
+const synth = window.speechSynthesis;
+
+function speak(text, priority) {
+  if (!voiceEnabled || !synth) return;
+  if (priority === 'high') synth.cancel();
+  else if (synth.speaking) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.92; u.pitch = priority === 'high' ? 0.75 : 1.0; u.volume = 1.0;
+  u.onstart = () => { voiceInd.style.display = 'block'; if(voiceTimer) clearTimeout(voiceTimer); };
+  u.onend = u.onerror = () => { voiceTimer = setTimeout(()=>{ voiceInd.style.display='none'; }, 300); };
+  synth.speak(u);
+}
+
+function trySpeak(key, text, priority) {
+  const now = Date.now(), cd = COOLDOWN[key] || 7000;
+  if (lastSpoken[key] && now - lastSpoken[key] < cd) return;
+  lastSpoken[key] = now;
+  speak(text, priority);
+}
+
+// ── Modal Logic ───────────────────────────────────────────
+mdlClose.addEventListener('click', () => {
+  photoModal.classList.remove('active');
+});
+
+mdlDownload.addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = currentViewDataUrl;
+  a.download = currentViewFilename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+});
+
+// ── Silent Screenshot Logic (In-App Gallery) ──────────────
+function triggerCapture(threatName) {
+  if (!autoCapture) return;
+  const now = Date.now();
+  if (now - lastCaptureTime < CAPTURE_COOLDOWN_MS) return;
+  lastCaptureTime = now;
+
+  setDebug('GENERATING SCREENSHOT...');
+
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width = displayCanvas.width;
+  tempCanvas.height = displayCanvas.height;
+  const tempCtx = tempCanvas.getContext('2d');
+
+  if (nightVision) {
+    tempCtx.filter = 'brightness(1.4) contrast(1.3) saturate(0) hue-rotate(90deg) sepia(0.5) brightness(1.1)';
+  }
+  tempCtx.drawImage(video, 0, 0, tempCanvas.width, tempCanvas.height);
+  tempCtx.filter = 'none';
+  tempCtx.drawImage(overlayCanvas, 0, 0);
+
+  const dataUrl = tempCanvas.toDataURL('image/jpeg', 0.85);
+  
+  const d = new Date();
+  const dateStr = d.toLocaleDateString();
+  const timeStr = d.toLocaleTimeString();
+  const fileTimeStr = timeStr.replace(/:/g,'-');
+  const filename = `SENTINEL_ALERT_${threatName.toUpperCase()}_${fileTimeStr}.jpg`;
+
+  const img = document.createElement('img');
+  img.src = dataUrl;
+  img.className = 'captured-img';
+  
+  img.onclick = () => {
+    currentViewDataUrl = dataUrl;
+    currentViewFilename = filename;
+    modalImg.src = dataUrl;
+    modalTitle.textContent = `⚠ ${threatName.replace(/_/g, ' ').toUpperCase()}`;
+    modalTime.textContent = `LOGGED: ${dateStr} at ${timeStr}`;
+    photoModal.classList.add('active');
+  };
+
+  galleryArea.prepend(img);
+
+  if (galleryArea.children.length > 10) {
+    galleryArea.lastChild.remove();
+  }
+
+  speak('Threat captured to gallery', 'high');
+  setDebug('THREAT CAPTURED TO GALLERY');
+}
+
+// ── Model Loading ─────────────────────────────────────────
+function loadScripts(urls) {
+  return urls.reduce((p, url) =>
+    p.then(() => new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = url; s.onload = res; s.onerror = rej;
+      document.head.appendChild(s);
+    })), Promise.resolve());
+}
+
+async function loadModel() {
+  setDebug('LOADING AI MODEL...');
+  try {
+    await loadScripts([
+      'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js',
+      'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js'
+    ]);
+    model = await cocoSsd.load({ base: 'mobilenet_v2' });
+    setDebug('MODEL READY — TAP ACTIVATE');
+    mainBtn.disabled = false;
+    mainBtn.textContent = 'ACTIVATE SENTINEL';
+  } catch(e) {
+    setDebug('MODEL LOAD FAILED — check connection');
+    mainBtn.textContent = 'RETRY';
+    mainBtn.disabled = false;
+    mainBtn.onclick = () => { mainBtn.disabled=true; loadModel(); };
+  }
+}
+
+// ── Camera & Hardware Zoom ────────────────────────────────
+async function startCamera() {
+  setDebug('REQUESTING CAMERA...');
+  const constraints = [
+    { video: { facingMode:{exact:'environment'}, width:{ideal:1920}, height:{ideal:1080} }, audio:false },
+    { video: { facingMode:'environment', width:{ideal:1280}, height:{ideal:720} }, audio:false },
+    { video: { width:{ideal:1280} }, audio:false },
+    { video: true, audio:false }
+  ];
+  for (const c of constraints) {
+    try { stream = await navigator.mediaDevices.getUserMedia(c); break; }
+    catch(e) { if (c === constraints[constraints.length-1]) throw e; }
+  }
+  
+  videoTrack = stream.getVideoTracks()[0];
+  video.srcObject = stream;
+  
+  await new Promise((res,rej) => { video.onloadedmetadata = res; video.onerror = rej; });
+  await video.play();
+
+  // Try to unlock hardware zoom after video is playing
+  setTimeout(() => {
+    try {
+      const capabilities = videoTrack.getCapabilities();
+      if (capabilities.zoom) {
+        zoomSlider.min = capabilities.zoom.min;
+        zoomSlider.max = capabilities.zoom.max;
+        zoomSlider.step = capabilities.zoom.step;
+        zoomSlider.value = videoTrack.getSettings().zoom || 1;
+        zoomSlider.disabled = false;
+        zoomVal.textContent = parseFloat(zoomSlider.value).toFixed(1) + 'x';
+        setDebug('HARDWARE ZOOM UNLOCKED');
+      } else {
+        setDebug('ZOOM NOT SUPPORTED BY LENS');
+      }
+    } catch(e) {
+      setDebug('ZOOM API UNAVAILABLE');
+    }
+  }, 500);
+}
+
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  video.srcObject = null;
+  videoTrack = null;
+  zoomSlider.disabled = true;
+  synth.cancel();
+}
+
+// ── Decoupled Smooth Rendering Loop (60 FPS) ──────────────
+// MAXIMUM RESOLUTION FOR BEST DISTANCE DETECTION
+const AI_WIDTH = 1280;
+const AI_HEIGHT = 720;
+
+function renderLoop() {
+  if (!running) return;
+
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (vw && vh) {
+    if (displayCanvas.width !== vw || displayCanvas.height !== vh) {
+      displayCanvas.width = vw; displayCanvas.height = vh;
+      overlayCanvas.width = vw; overlayCanvas.height = vh;
+    }
+    displayCanvas.classList.toggle('nightvision', nightVision);
+    dCtx.drawImage(video, 0, 0, vw, vh);
+
+    drawOverlay();
+  }
+
+  renderAnimFrame = requestAnimationFrame(renderLoop);
+}
+
+function drawOverlay() {
+  const ow = overlayCanvas.width, oh = overlayCanvas.height;
+  const sx = ow / AI_WIDTH;
+  const sy = oh / AI_HEIGHT;
+
+  oCtx.clearRect(0, 0, ow, oh);
+
+  latestPreds.forEach(p => {
+    const key  = p.class.replace(/ /g,'_');
+    const info = TARGETS[key];
+    if (!info) return;
+
+    const col  = COLORS[info.level];
+    let x = p.bbox[0] * sx;
+    let y = p.bbox[1] * sy;
+    let w = p.bbox[2] * sx;
+    let h = p.bbox[3] * sy;
+
+    oCtx.strokeStyle = col;
+    oCtx.lineWidth = 2;
+    oCtx.shadowColor = col;
+    oCtx.shadowBlur = 12;
+    oCtx.strokeRect(x, y, w, h);
+    oCtx.shadowBlur = 0;
+
+    const t = 12;
+    oCtx.lineWidth = 3;
+    [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(([cx,cy,sx2,sy2])=>{
+      oCtx.beginPath();
+      oCtx.moveTo(cx+sx2*t, cy); oCtx.lineTo(cx, cy); oCtx.lineTo(cx, cy+sy2*t);
+      oCtx.stroke();
+    });
+
+    const conf = Math.round(p.score*100);
+    const lbl  = `${info.tag}  ${conf}%`;
+    oCtx.font = 'bold 11px Share Tech Mono,monospace';
+    const tw = oCtx.measureText(lbl).width + 12;
+    oCtx.fillStyle = col+'28';
+    oCtx.fillRect(x, y-22, tw, 19);
+    oCtx.strokeStyle=col; oCtx.lineWidth=1;
+    oCtx.strokeRect(x, y-22, tw, 19);
+    oCtx.fillStyle=col;
+    oCtx.shadowColor=col; oCtx.shadowBlur=5;
+    oCtx.fillText(lbl, x+6, y-7);
+    oCtx.shadowBlur=0;
+  });
+}
+
+// ── Background AI Loop ────────────────────────────────────
+async function detectLoop() {
+  if (!running || !model || video.readyState < 2) {
+    if (running) setTimeout(detectLoop, 100);
+    return;
+  }
+
+  if (offscreen.width !== AI_WIDTH || offscreen.height !== AI_HEIGHT) {
+    offscreen.width = AI_WIDTH; offscreen.height = AI_HEIGHT;
+  }
+
+  if (nightVision) offCtx.filter = 'brightness(1.8) contrast(1.5) grayscale(100%)';
+  else offCtx.filter = 'contrast(1.12) brightness(1.05)';
+  offCtx.drawImage(video, 0, 0, AI_WIDTH, AI_HEIGHT);
+  offCtx.filter = 'none'; 
+
+  try {
+    const rawPreds = await model.detect(offscreen);
+    
+    latestPreds = rawPreds.filter(p => {
+      const key = p.class.replace(/ /g,'_');
+      return p.score >= sensitivity && TARGETS[key];
+    });
+
+    processThreats(latestPreds);
+
+    frameCount++;
+    const now = Date.now();
+    if (now - lastFpsTime >= 1000) {
+      document.getElementById('sFps').textContent = frameCount;
+      frameCount=0; lastFpsTime=now;
+    }
+
+  } catch(e) {}
+
+  if (running) setTimeout(detectLoop, 50);
+}
+
+function processThreats(preds) {
+  let highThreat=false, lowThreat=false, peopleCount=0, weaponCount=0;
+  let highestThreatFound = null;
+
+  preds.forEach(p => {
+    const key = p.class.replace(/ /g,'_');
+    const info = TARGETS[key];
+
+    if (!highestThreatFound || info.level === 'high') highestThreatFound = key;
+    if (info.level==='high') { highThreat=true; weaponCount++; }
+    if (info.level==='low' && key==='person') { lowThreat=true; peopleCount++; }
+
+    trySpeak(key, info.voice, info.level);
+
+    if (Math.random() > 0.7) { 
+      const li = document.createElement('li');
+      li.className='log-item';
+      const ts = new Date().toTimeString().slice(0,8);
+      const nvTag = nightVision ? ' <span style="color:#00ff50;font-size:0.55rem">NV</span>' : '';
+      li.innerHTML=`<span style="color:#778">${ts} ${p.class.toUpperCase()}${nvTag}</span><span class="badge b-${info.level==='high'?'high':'low'}">${info.level==='high'?'⚠ HIGH':'LOW'}</span>`;
+      logList.prepend(li);
+      if (logList.children.length>30) logList.lastChild.remove();
+    }
+  });
+
+  if (highestThreatFound) triggerCapture(highestThreatFound);
+
+  if (highThreat) {
+    banner.className='danger';
+    banner.textContent='⚠ WEAPON DETECTED';
+  } else if (lowThreat) {
+    banner.className='threat';
+    banner.textContent=`${peopleCount} PERSON${peopleCount>1?'S':''} DETECTED`;
+  } else {
+    banner.className='clear';
+    banner.textContent='AREA CLEAR';
+  }
+
+  if (peopleCount>1) trySpeak('person_multi',`${peopleCount} people detected`,'low');
+
+  document.getElementById('sPeople').textContent  = peopleCount;
+  document.getElementById('sWeapons').textContent = weaponCount;
+}
+
+// ── Controls ──────────────────────────────────────────────
+voiceBtn.addEventListener('click', () => {
+  voiceEnabled = !voiceEnabled;
+  voiceBtn.textContent = voiceEnabled ? '🔊 VOICE ON' : '🔇 VOICE OFF';
+  voiceBtn.classList.toggle('on', voiceEnabled);
+  if (!voiceEnabled) synth.cancel();
+  else speak('Voice alerts enabled','low');
+});
+
+nvBtn.addEventListener('click', () => {
+  nightVision = !nightVision;
+  nvBtn.textContent = nightVision ? '🌙 NV: ON' : '🌙 NIGHT VIS';
+  nvBtn.classList.toggle('nv-on', nightVision);
+  nvOverlay.classList.toggle('on', nightVision);
+  nvBadge.style.display = nightVision ? 'block' : 'none';
+  scanLine.classList.toggle('nv', nightVision);
+  if (nightVision) speak('Night vision activated','low');
+});
+
+captureBtn.addEventListener('click', () => {
+  autoCapture = !autoCapture;
+  captureBtn.textContent = autoCapture ? '📸 CAPTURE ON' : '📸 CAPTURE OFF';
+  captureBtn.classList.toggle('on', autoCapture);
+  if (autoCapture) {
+    speak('Auto capture engaged', 'low');
+    setDebug('PHOTOS WILL APPEAR IN GALLERY BELOW');
+  }
+});
+
+sensSlider.addEventListener('input', () => {
+  const v = parseInt(sensSlider.value);
+  sensVal.textContent = v;
+  sensitivity = v / 100;
+});
+
+// Hardware Zoom Listener
+zoomSlider.addEventListener('input', () => {
+  if (videoTrack) {
+    const val = parseFloat(zoomSlider.value);
+    videoTrack.applyConstraints({advanced: [ {zoom: val} ]});
+    zoomVal.textContent = val.toFixed(1) + 'x';
+  }
+});
+
+// ── Main button ───────────────────────────────────────────
+mainBtn.addEventListener('click', async () => {
+  if (!running) {
+    mainBtn.disabled = true;
+    try { await startCamera(); }
+    catch(e) {
+      setDebug('CAMERA DENIED — iOS Settings > Safari > Camera');
+      mainBtn.disabled=false; return;
+    }
+    const unlock = new SpeechSynthesisUtterance('');
+    synth.speak(unlock);
+
+    running = true;
+    mainBtn.disabled = false;
+    mainBtn.textContent = 'DEACTIVATE';
+    setStatus('SCANNING');
+    banner.style.display='block';
+    scanLine.style.display='block';
+    setDebug('SCANNING — ADJUST ZOOM & SENSITIVITY FOR RANGE');
+    setTimeout(()=>speak('Sentinel activated. Scanning for threats.','low'), 400);
+    
+    renderLoop();
+    detectLoop();
+
+  } else {
+    running = false;
+    if(renderAnimFrame) cancelAnimationFrame(renderAnimFrame);
+    stopCamera();
+    dCtx.clearRect(0,0,displayCanvas.width,displayCanvas.height);
+    oCtx.clearRect(0,0,overlayCanvas.width,overlayCanvas.height);
+    latestPreds = [];
+    mainBtn.textContent='ACTIVATE SENTINEL';
+    setStatus('OFFLINE');
+    banner.style.display='none';
+    scanLine.style.display='none';
+    nvBadge.style.display='none';
+    voiceInd.style.display='none';
+    setDebug('SYSTEM OFFLINE');
+  }
+});
+
+loadModel();
+</script>
+
+</body>
+</html>
